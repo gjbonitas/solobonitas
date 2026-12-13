@@ -277,8 +277,8 @@ begin
     'address', o.address, 'proof_uploaded', (o.proof_url is not null),
     'zone', (select jsonb_build_object('name', z.name, 'address', z.address, 'lat', z.lat, 'lng', z.lng)
              from zones z where z.id = o.zone_id),
-    'items', (select coalesce(jsonb_agg(jsonb_build_object('name', i.name, 'qty', i.qty, 'price', i.price)), '[]'::jsonb)
-              from order_items i where i.order_id = o.id)
+    'items', (select coalesce(jsonb_agg(jsonb_build_object('name', i.name, 'qty', i.qty, 'price', i.price, 'image', p.images[1])), '[]'::jsonb)
+              from order_items i left join products p on p.id = i.product_id where i.order_id = o.id)
   );
 end $$;
 

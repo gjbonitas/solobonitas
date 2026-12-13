@@ -1,14 +1,37 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import Link from 'next/link';
 import { sb } from '@/lib/supabase';
 import { uploadFiles } from '@/lib/upload';
 import { money, hhmm, fmtDate, waLink } from '@/lib/format';
 
+function loadImageAsPng(src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('No se pudo preparar la imagen.');
+        context.drawImage(image, 0, 0);
+        resolve(canvas.toDataURL('image/png'));
+      } catch (error) {
+        reject(error);
+      }
+    };
+    image.onerror = () => reject(new Error('No se pudo cargar la imagen.'));
+    image.src = src;
+  });
+}
+
 export default function OrderPage() {
   const { ref } = useParams();
+  const reduceMotion = useReducedMotion();
   const key = `gj_order_${ref}`;
   const [o, setO] = useState(null);
   const [cfg, setCfg] = useState({});
@@ -65,7 +88,7 @@ export default function OrderPage() {
     setDownloadMsg('');
     try {
       const { jsPDF } = await import('jspdf');
-      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, 297] });
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, 600] });
       let y = 12;
 
       const center = (text, size = 10, style = 'normal') => {
@@ -89,7 +112,10 @@ export default function OrderPage() {
         y += 5;
       };
 
-      center('GJ JOLI', 18, 'bold');
+      const logo = await loadImageAsPng('/icon.svg');
+      doc.addImage(logo, 'PNG', 32, y - 5, 16, 16);
+      y += 14;
+      center('GJ JOLI', 15, 'bold');
       center('COMPROBANTE DE COMPRA', 8);
       y += 2;
       dashedLine();
@@ -99,14 +125,23 @@ export default function OrderPage() {
       text(`Cliente: ${o.customer_name}`, 8.5);
       y += 2;
 
-      o.items.forEach((item) => {
+      for (const item of o.items) {
+        if (item.image) {
+          const photo = await loadImageAsPng(item.image);
+          doc.addImage(photo, 'PNG', 8, y, 16, 16);
+        } else {
+          doc.setDrawColor(220, 207, 202);
+          doc.rect(8, y, 16, 16);
+          doc.setFontSize(6);
+          doc.text('Sin foto', 16, y + 8.5, { align: 'center' });
+        }
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8.5);
-        const name = doc.splitTextToSize(`${item.qty} x ${item.name}`, 42);
-        doc.text(name, 8, y);
-        doc.text(money(item.qty * item.price), 72, y, { align: 'right' });
-        y += Math.max(name.length, 1) * 4.2;
-      });
+        const name = doc.splitTextToSize(`${item.qty} x ${item.name}`, 36);
+        doc.text(name, 27, y + 4);
+        doc.text(money(item.qty * item.price), 72, y + 4, { align: 'right' });
+        y += Math.max(16, name.length * 4.2) + 2;
+      }
 
       if (Number(o.discount) > 0) {
         text(`Descuento: -${money(o.discount)}`, 8.5);
@@ -133,9 +168,29 @@ export default function OrderPage() {
       }
       y += 2;
       text(`Pago: ${o.payment_method === 'cash' ? 'Efectivo al recibir' : 'Transferencia'}`, 8.5);
+      if (o.payment_method === 'transfer' && o.status !== 'cancelled') {
+        if (cfg.bank_name) text(`Banco: ${cfg.bank_name}`, 8.5);
+        if (cfg.bank_holder) text(`Titular: ${cfg.bank_holder}`, 8.5);
+        if (cfg.bank_clabe) text(`CLABE o cuenta: ${cfg.bank_clabe}`, 8.5);
+        text(`Monto: ${money(o.total)}`, 8.5);
+        text(`Concepto: ${o.ref}`, 8.5);
+      }
+      y += 2;
+      text('INSTRUCCIONES', 7, 'bold');
+      const ticketInstructions = o.status === 'cancelled'
+        ? 'Pedido cancelado. No realices pagos.'
+        : o.payment_status === 'paid'
+          ? 'Pago confirmado. Conserva este comprobante.'
+          : o.payment_method === 'cash'
+            ? 'Paga en efectivo al recibir tu pedido.'
+            : o.payment_status === 'proof'
+              ? 'Recibimos tu comprobante; espera la confirmacion.'
+              : 'Transfiere el total con tu referencia como concepto y sube tu comprobante en la pagina del pedido.';
+      text(ticketInstructions, 8);
       y += 4;
       center('Gracias por tu compra', 8);
       center('Solo para bonitas', 7);
+      doc.internal.pageSize.setHeight(y + 8);
 
       doc.save(`comprobante-${o.ref}.pdf`);
     } catch (err) {
@@ -180,6 +235,15 @@ export default function OrderPage() {
         : o.payment_status === 'proof'
           ? 'Ya recibimos tu comprobante y estamos revisando el pago. No necesitas volver a subirlo; te avisaremos cuando quede confirmado.'
           : 'Realiza la transferencia por el total. Escribe tu número de referencia como concepto y después sube aquí una foto o PDF del comprobante. Prepararemos el pedido cuando confirmemos el pago.';
+  const ticketInstructions = o.status === 'cancelled'
+    ? 'Pedido cancelado. No realices pagos.'
+    : o.payment_status === 'paid'
+      ? 'Pago confirmado. Conserva este comprobante.'
+      : o.payment_method === 'cash'
+        ? 'Paga en efectivo al recibir tu pedido.'
+        : o.payment_status === 'proof'
+          ? 'Recibimos tu comprobante; espera la confirmación.'
+          : 'Transfiere el total con tu referencia como concepto y sube tu comprobante en la página del pedido.';
 
   return (
     <div className="max-w-2xl mx-auto px-5 pt-10 pb-6">
@@ -196,7 +260,8 @@ export default function OrderPage() {
           aria-label="Comprobante de compra"
         >
           <div className="text-center">
-            <p className="font-serif text-xl tracking-[.2em]">GJ JOLI</p>
+            <img src="/icon.svg" alt="" className="mx-auto h-12 w-12" />
+            <p className="mt-1 font-serif text-xl tracking-[.2em]">GJ JOLI</p>
             <p className="mt-1 text-[10px] uppercase tracking-[.18em] text-ink/60">Comprobante de compra</p>
             <p className="mt-4 text-xs uppercase tracking-[.14em] text-ink/60">Número de referencia</p>
             <p className="mt-1 font-serif text-3xl tracking-[.16em]">{o.ref}</p>
@@ -206,7 +271,11 @@ export default function OrderPage() {
           <ul className="mt-3 divide-y divide-nude/50 text-sm">
             {o.items.map((i, k) => (
               <li key={k} className="flex justify-between gap-3 py-2">
-                <span>{i.qty} × {i.name}</span><span className="shrink-0">{money(i.qty * i.price)}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  {i.image && <img src={i.image} alt={i.name} className="h-12 w-12 shrink-0 rounded-sm bg-blush object-cover" />}
+                  <span>{i.qty} × {i.name}</span>
+                </span>
+                <span className="shrink-0">{money(i.qty * i.price)}</span>
               </li>
             ))}
           </ul>
@@ -229,12 +298,45 @@ export default function OrderPage() {
             </div>
           )}
           <p className="mt-3 text-xs">Pago: {o.payment_method === 'cash' ? 'Efectivo al recibir' : 'Transferencia'}</p>
+          {o.payment_method === 'transfer' && o.status !== 'cancelled' && (
+            <div className="mt-3 border-t border-dashed border-nude pt-3 text-xs">
+              <p className="font-medium uppercase tracking-[.12em]">Datos de pago</p>
+              {cfg.bank_name && <p className="mt-1">Banco: {cfg.bank_name}</p>}
+              {cfg.bank_holder && <p>Titular: {cfg.bank_holder}</p>}
+              {cfg.bank_clabe && <p className="break-all">CLABE o cuenta: {cfg.bank_clabe}</p>}
+              <p>Monto: {money(o.total)}</p>
+              <p>Concepto o referencia: {o.ref}</p>
+            </div>
+          )}
+          <div className="mt-3 border-t border-dashed border-nude pt-3 text-xs">
+            <p className="uppercase tracking-[.12em] text-ink/60">Instrucciones</p>
+            <p className="mt-1">{ticketInstructions}</p>
+          </div>
           <p className="mt-4 text-center text-xs text-ink/60">Gracias por tu compra · Solo para bonitas</p>
         </motion.section>
-        <div className="receipt-printer no-print" aria-hidden="true">
+        <motion.div
+          className="receipt-printer no-print"
+          animate={reduceMotion ? undefined : { y: [0, -2, 0] }}
+          transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+          aria-hidden="true"
+        >
+          <motion.div
+            className="receipt-printer-paper"
+            animate={reduceMotion ? undefined : { y: [8, -8, 8], opacity: [0.35, 1, 0.35] }}
+            transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <span />
+            <span />
+          </motion.div>
           <div className="receipt-printer-slot" />
-          <div className="receipt-printer-controls"><span /><span /></div>
-        </div>
+          <div className="receipt-printer-controls">
+            <motion.span
+              animate={reduceMotion ? undefined : { opacity: [0.45, 1, 0.45] }}
+              transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+            />
+            <span />
+          </div>
+        </motion.div>
         <div className="no-print mt-5 flex flex-col items-center gap-2">
           <div className="flex flex-wrap justify-center gap-2">
             <button type="button" className="btn btn-pay" disabled={downloading} onClick={downloadTicket}>
