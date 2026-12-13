@@ -96,7 +96,7 @@ export default function OrderPage() {
     setDownloadMsg('');
     try {
       const { jsPDF } = await import('jspdf');
-      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, 600] });
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, 297] });
       let missingPhotos = o.items.some((item) => !item.image);
       const photos = await Promise.all(o.items.map(async (item) => {
         if (!item.image) return null;
@@ -223,7 +223,6 @@ export default function OrderPage() {
       y += 4;
       center('Gracias por tu compra', 8);
       center('Solo para bonitas', 7);
-      doc.internal.pageSize.setHeight(y + 8);
 
       doc.save(`comprobante-${o.ref}.pdf`);
       if (missingPhotos) setDownloadMsg('Ticket descargado; algunas fotos no estaban disponibles.');
