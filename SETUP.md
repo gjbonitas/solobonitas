@@ -26,6 +26,20 @@ Sigue los pasos en orden. Tiempo estimado: 30 a 40 minutos.
 
 > Si ejecutas `schema.sql` dos veces verás errores de “already exists”. Es normal; no lo repitas.
 
+Si ya ejecutaste una versión anterior de `schema.sql` y la tienda o el panel muestran
+errores `403` / `42501` al consultar Supabase, ejecuta una sola vez esta corrección
+en **SQL Editor**. Las políticas RLS siguen limitando las filas accesibles:
+
+```sql
+grant usage on schema public to anon, authenticated;
+grant select on public.branches, public.settings, public.products, public.zones,
+  public.zone_slots, public.shipping_regions to anon;
+grant select, insert, update, delete on public.branches, public.settings, public.products,
+  public.stock_movements, public.zones, public.zone_slots, public.shipping_regions,
+  public.coupons, public.orders, public.order_items, public.expenses,
+  public.capital_movements to authenticated;
+```
+
 ## 3. Crear tu usuario administrador
 
 1. **Authentication → Users → Add user → Create new user**.

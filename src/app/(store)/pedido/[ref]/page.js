@@ -15,6 +15,8 @@ export default function OrderPage() {
   const [state, setState] = useState('loading'); // loading | ok | missing
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadMsg, setDownloadMsg] = useState('');
   const [msg, setMsg] = useState('');
   const file = useRef(null);
 
@@ -57,6 +59,92 @@ export default function OrderPage() {
     e.target.value = '';
   };
 
+  const downloadTicket = async () => {
+    if (!o) return;
+    setDownloading(true);
+    setDownloadMsg('');
+    try {
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, 297] });
+      let y = 12;
+
+      const center = (text, size = 10, style = 'normal') => {
+        doc.setFont('helvetica', style);
+        doc.setFontSize(size);
+        doc.text(String(text), 40, y, { align: 'center' });
+        y += size * 0.35 + 2;
+      };
+      const text = (value, size = 8.5, style = 'normal') => {
+        doc.setFont('helvetica', style);
+        doc.setFontSize(size);
+        const lines = doc.splitTextToSize(String(value), 64);
+        doc.text(lines, 8, y);
+        y += lines.length * (size * 0.35 + 0.8);
+      };
+      const dashedLine = () => {
+        doc.setDrawColor(170, 155, 150);
+        doc.setLineDashPattern([1, 1], 0);
+        doc.line(8, y, 72, y);
+        doc.setLineDashPattern([], 0);
+        y += 5;
+      };
+
+      center('GJ JOLI', 18, 'bold');
+      center('COMPROBANTE DE COMPRA', 8);
+      y += 2;
+      dashedLine();
+      center('NUMERO DE REFERENCIA', 7);
+      center(o.ref, 16, 'bold');
+      dashedLine();
+      text(`Cliente: ${o.customer_name}`, 8.5);
+      y += 2;
+
+      o.items.forEach((item) => {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        const name = doc.splitTextToSize(`${item.qty} x ${item.name}`, 42);
+        doc.text(name, 8, y);
+        doc.text(money(item.qty * item.price), 72, y, { align: 'right' });
+        y += Math.max(name.length, 1) * 4.2;
+      });
+
+      if (Number(o.discount) > 0) {
+        text(`Descuento: -${money(o.discount)}`, 8.5);
+      }
+      if (Number(o.shipping_cost) > 0) {
+        text(`Envio: ${money(o.shipping_cost)}`, 8.5);
+      }
+      dashedLine();
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text('TOTAL', 8, y);
+      doc.text(money(o.total), 72, y, { align: 'right' });
+      y += 8;
+      dashedLine();
+
+      text('ENTREGA', 7, 'bold');
+      if (o.delivery_type === 'zone' && o.zone) {
+        text(o.zone.name, 8.5);
+        text(o.zone.address, 8.5);
+        text(`${fmtDate(o.delivery_date)} - ${hhmm(o.delivery_time)}`, 8.5);
+      } else {
+        text(`Paqueteria - ${o.region_name}`, 8.5);
+        text(o.address, 8.5);
+      }
+      y += 2;
+      text(`Pago: ${o.payment_method === 'cash' ? 'Efectivo al recibir' : 'Transferencia'}`, 8.5);
+      y += 4;
+      center('Gracias por tu compra', 8);
+      center('Solo para bonitas', 7);
+
+      doc.save(`comprobante-${o.ref}.pdf`);
+    } catch (err) {
+      setDownloadMsg('No pudimos generar el PDF. Intenta de nuevo.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   if (state === 'loading') return <p className="text-center py-24 text-ink/60">Buscando tu pedido…</p>;
   if (state === 'missing')
     return (
@@ -83,12 +171,89 @@ export default function OrderPage() {
 
   const payLine = o.payment_status === 'paid' ? cfg.phrase_paid : o.payment_status === 'proof' ? cfg.phrase_proof : o.payment_method === 'cash' ? cfg.phrase_cash : cfg.phrase_pending;
   const mapUrl = o.zone ? `https://www.google.com/maps/search/?api=1&query=${o.zone.lat},${o.zone.lng}` : null;
+  const paymentInstructions = o.status === 'cancelled'
+    ? 'Este pedido fue cancelado. No realices ningún pago; si ya pagaste, contáctanos por WhatsApp.'
+    : o.payment_status === 'paid'
+      ? 'Tu pago está confirmado. Conserva este comprobante y revisa aquí cualquier actualización de tu pedido.'
+      : o.payment_method === 'cash'
+        ? 'No necesitas transferir ahora. Lleva el importe en efectivo al punto medio, en el día y horario acordados.'
+        : o.payment_status === 'proof'
+          ? 'Ya recibimos tu comprobante y estamos revisando el pago. No necesitas volver a subirlo; te avisaremos cuando quede confirmado.'
+          : 'Realiza la transferencia por el total. Escribe tu número de referencia como concepto y después sube aquí una foto o PDF del comprobante. Prepararemos el pedido cuando confirmemos el pago.';
 
   return (
     <div className="max-w-2xl mx-auto px-5 pt-10 pb-6">
       <p className="text-sm text-rose">{cfg.phrase_order_created}</p>
       <h1 className="text-4xl mt-1">Pedido <span className="tracking-[.12em]">{o.ref}</span></h1>
-      <p className="text-sm text-ink/60 mt-1">Guarda esta página o anota tu referencia para seguir tu pedido.</p>
+      <p className="text-sm text-ink/60 mt-1">Guarda esta página o imprime tu comprobante. Tu referencia te sirve para identificar y consultar el pedido.</p>
+
+      <div className="receipt-print-area mt-8">
+        <motion.section
+          className="receipt-ticket mx-auto max-w-sm border border-dashed border-rose/50 bg-white p-5 shadow-sm"
+          initial={{ y: 28, opacity: 0, rotateX: -8 }}
+          animate={{ y: 0, opacity: 1, rotateX: 0 }}
+          transition={{ type: 'spring', stiffness: 100, damping: 16, delay: 0.15 }}
+          aria-label="Comprobante de compra"
+        >
+          <div className="text-center">
+            <p className="font-serif text-xl tracking-[.2em]">GJ JOLI</p>
+            <p className="mt-1 text-[10px] uppercase tracking-[.18em] text-ink/60">Comprobante de compra</p>
+            <p className="mt-4 text-xs uppercase tracking-[.14em] text-ink/60">Número de referencia</p>
+            <p className="mt-1 font-serif text-3xl tracking-[.16em]">{o.ref}</p>
+          </div>
+          <div className="my-4 border-t border-dashed border-nude" />
+          <p className="text-sm"><span className="text-ink/60">Cliente:</span> {o.customer_name}</p>
+          <ul className="mt-3 divide-y divide-nude/50 text-sm">
+            {o.items.map((i, k) => (
+              <li key={k} className="flex justify-between gap-3 py-2">
+                <span>{i.qty} × {i.name}</span><span className="shrink-0">{money(i.qty * i.price)}</span>
+              </li>
+            ))}
+          </ul>
+          {Number(o.discount) > 0 && <p className="mt-2 flex justify-between text-sm"><span>Descuento</span><span>-{money(o.discount)}</span></p>}
+          {Number(o.shipping_cost) > 0 && <p className="mt-1 flex justify-between text-sm"><span>Envío</span><span>{money(o.shipping_cost)}</span></p>}
+          <div className="my-3 border-t border-dashed border-nude" />
+          <p className="flex justify-between font-medium"><span>Total</span><span>{money(o.total)}</span></p>
+          <div className="my-3 border-t border-dashed border-nude" />
+          <p className="text-xs uppercase tracking-[.12em] text-ink/60">Entrega</p>
+          {zoneOrder && o.zone ? (
+            <div className="mt-1 text-sm">
+              <p>{o.zone.name}</p>
+              <p className="text-ink/60">{o.zone.address}</p>
+              <p className="mt-1 capitalize">{fmtDate(o.delivery_date)} · {hhmm(o.delivery_time)}</p>
+            </div>
+          ) : (
+            <div className="mt-1 text-sm">
+              <p>Paquetería · {o.region_name}</p>
+              <p className="text-ink/60">{o.address}</p>
+            </div>
+          )}
+          <p className="mt-3 text-xs">Pago: {o.payment_method === 'cash' ? 'Efectivo al recibir' : 'Transferencia'}</p>
+          <p className="mt-4 text-center text-xs text-ink/60">Gracias por tu compra · Solo para bonitas</p>
+        </motion.section>
+        <div className="receipt-printer no-print" aria-hidden="true">
+          <div className="receipt-printer-slot" />
+          <div className="receipt-printer-controls"><span /><span /></div>
+        </div>
+        <div className="no-print mt-5 flex flex-col items-center gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
+            <button type="button" className="btn btn-pay" disabled={downloading} onClick={downloadTicket}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14" />
+              </svg>
+              {downloading ? 'Generando PDF…' : 'Descargar ticket'}
+            </button>
+            <button type="button" className="btn-ghost" onClick={() => window.print()}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2m-10-3h10v7H7z" />
+              </svg>
+              Imprimir
+            </button>
+          </div>
+          {downloadMsg && <p className="text-sm text-rose" role="alert">{downloadMsg}</p>}
+          <p className="text-xs text-ink/55">Guarda el comprobante en PDF o imprímelo.</p>
+        </div>
+      </div>
 
       {banner?.t && (
         <motion.div key={banner.tone} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}
@@ -118,6 +283,7 @@ export default function OrderPage() {
       <section className="panel mt-6">
         <h2 className="text-2xl">Pago</h2>
         <p className="mt-2 text-sm">{payLine}</p>
+        <p className="mt-2 text-sm leading-relaxed text-ink/70">{paymentInstructions}</p>
         {o.payment_method === 'transfer' && o.payment_status !== 'paid' && o.status !== 'cancelled' && (
           <div className="mt-4 text-sm bg-blush p-4 space-y-1">
             <p>Banco: <strong className="font-medium">{cfg.bank_name}</strong></p>

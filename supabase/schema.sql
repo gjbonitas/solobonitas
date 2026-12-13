@@ -338,6 +338,12 @@ begin
   end loop;
 end $$;
 
+-- PostgREST also requires SQL privileges; RLS continues to restrict accessible rows.
+grant usage on schema public to anon, authenticated;
+grant select on branches, settings, products, zones, zone_slots, shipping_regions to anon;
+grant select, insert, update, delete on branches, settings, products, stock_movements, zones, zone_slots,
+  shipping_regions, coupons, orders, order_items, expenses, capital_movements to authenticated;
+
 -- ───────── Storage ─────────
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
   ('products', 'products', true, 52428800, array['image/webp','image/jpeg','image/png','image/gif','video/mp4','video/webm']),

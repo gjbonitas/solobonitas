@@ -126,8 +126,11 @@ export default function Checkout() {
 
         <section>
           <h2 className="text-2xl">¿Cómo la recibes?</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink/70">
+            Nuestra forma principal de venta es entregar en un punto medio acordado. Elige el lugar, el día y la hora que te convengan; si no puedes acudir, también contamos con envío por paquetería.
+          </p>
           <div className="mt-4 grid sm:grid-cols-2 gap-3">
-            {[['zone', 'En un punto de entrega', 'Eliges lugar, día y hora.'], ['shipping', 'Por paquetería', 'Solo pagas el envío, por adelantado.']].map(([k, t, d]) => (
+            {[['zone', 'Punto medio (opción principal)', 'Recoge tu bolsa en el lugar, día y hora acordados. Puedes pagar al recibirla o por transferencia.'], ['shipping', 'Envío por paquetería', 'Para cuando no puedes acudir al punto. El pago es por transferencia y por adelantado.']].map(([k, t, d]) => (
               <button key={k} onClick={() => set('type', k)} className={`text-left p-4 border transition-colors ${f.type === k ? 'border-gold bg-blush' : 'border-nude hover:border-gold'}`} aria-pressed={f.type === k}>
                 <span className="block text-lg">{t}</span><span className="text-sm text-ink/60">{d}</span>
               </button>
@@ -179,12 +182,12 @@ export default function Checkout() {
         <section>
           <h2 className="text-2xl">Forma de pago</h2>
           {f.type === 'shipping' ? (
-            <p className="mt-3 text-sm text-ink/70">Para envíos el pago es por transferencia y por adelantado. Al terminar te damos tu número de referencia.</p>
+            <p className="mt-3 text-sm text-ink/70">Para el envío, transfiere el total antes de que preparemos tu pedido. Al confirmarlo recibirás una referencia: úsala como concepto y comparte tu comprobante.</p>
           ) : (
             <div className="mt-4 grid sm:grid-cols-2 gap-3">
-              {[['transfer', 'Transferencia', 'Con tu número de referencia.'], ['cash', 'Efectivo', 'Pagas al recibir tu bolsa.']].map(([k, t, d]) => (
-                <button key={k} onClick={() => set('pay', k)} className={`text-left p-4 border ${f.pay === k ? 'border-gold bg-blush' : 'border-nude hover:border-gold'}`} aria-pressed={f.pay === k}>
-                  <span className="block text-lg">{t}</span><span className="text-sm text-ink/60">{d}</span>
+              {[['transfer', 'Transferencia', 'Usa tu referencia como concepto y envía el comprobante después de confirmar.'], ['cash', 'Efectivo', 'Paga al recibir tu bolsa en el punto medio acordado.']].map(([k, t, d]) => (
+                <button key={k} onClick={() => set('pay', k)} className={`text-left p-4 border transition-colors ${f.pay === k ? 'border-[#a63d5b] bg-[#b94466] text-white shadow-sm' : 'border-nude hover:border-[#b94466] hover:bg-[#fff1f5]'}`} aria-pressed={f.pay === k}>
+                  <span className="block text-lg">{t}</span><span className={`text-sm ${f.pay === k ? 'text-white/90' : 'text-ink/60'}`}>{d}</span>
                 </button>
               ))}
             </div>
@@ -206,8 +209,8 @@ export default function Checkout() {
           <div className="flex justify-between text-lg pt-3 border-t border-nude"><dt>Total</dt><dd>{money(total)}</dd></div>
         </dl>
         {err && <p className="text-sm text-red-700" role="alert">{err}</p>}
-        <button className="btn w-full" disabled={!ready2 || busy || !branch} onClick={submit}>{busy ? 'Creando pedido…' : 'Confirmar pedido'}</button>
-        <p className="text-xs text-ink/50">No necesitas crear cuenta. Al confirmar recibirás tu número de referencia para seguir tu pedido.</p>
+        <button className="btn btn-pay w-full" disabled={!ready2 || busy || !branch} onClick={submit}>{busy ? 'Creando pedido…' : 'Confirmar pedido'}</button>
+        <p className="text-xs text-ink/60">No necesitas crear cuenta. Al confirmar verás tu referencia y un comprobante imprimible. Si elegiste punto medio, preséntate en el lugar y horario acordados.</p>
       </aside>
     </div>
   );

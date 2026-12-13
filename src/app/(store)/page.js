@@ -14,8 +14,8 @@ export default async function Home() {
       <section className="max-w-6xl mx-auto px-5 mt-16 grid md:grid-cols-3 gap-8 text-center">
         {[
           ['Elige tu bolsa', 'Mira cada modelo en fotos, en 360° o en video.'],
-          ['Escoge tu punto', 'Seleccionas el lugar, el día y la hora para recogerla. Pagas por transferencia o en efectivo al recibirla.'],
-          ['¿Vives lejos?', 'Te la enviamos por paquetería. Solo pagas el envío, por adelantado.'],
+          ['Entrega en punto medio', 'Es nuestra forma principal de entrega: acuerda un punto, día y hora para recoger tu bolsa. Puedes pagar al recibirla o por transferencia.'],
+          ['¿No puedes ir al punto?', 'También enviamos por paquetería. El envío se paga por adelantado mediante transferencia.'],
         ].map(([t, d]) => (
           <div key={t}>
             <h2 className="text-2xl">{t}</h2>
