@@ -10,8 +10,13 @@ import { money, hhmm, fmtDate, waLink } from '@/lib/format';
 function loadImageAsPng(src) {
   return new Promise((resolve, reject) => {
     const image = new Image();
+    const timeout = setTimeout(() => {
+      image.src = '';
+      reject(new Error('La imagen tardó demasiado en cargar.'));
+    }, 8000);
     image.crossOrigin = 'anonymous';
     image.onload = () => {
+      clearTimeout(timeout);
       try {
         const canvas = document.createElement('canvas');
         canvas.width = image.naturalWidth;
@@ -24,7 +29,10 @@ function loadImageAsPng(src) {
         reject(error);
       }
     };
-    image.onerror = () => reject(new Error('No se pudo cargar la imagen.'));
+    image.onerror = () => {
+      clearTimeout(timeout);
+      reject(new Error('No se pudo cargar la imagen.'));
+    };
     image.src = src;
   });
 }
@@ -89,6 +97,17 @@ export default function OrderPage() {
     try {
       const { jsPDF } = await import('jspdf');
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, 600] });
+      let missingPhotos = o.items.some((item) => !item.image);
+      const photos = await Promise.all(o.items.map(async (item) => {
+        if (!item.image) return null;
+        try {
+          return await loadImageAsPng(item.image);
+        } catch (error) {
+          console.warn('No se pudo incluir una foto en el ticket.', error);
+          missingPhotos = true;
+          return null;
+        }
+      }));
       let y = 12;
 
       const center = (text, size = 10, style = 'normal') => {
@@ -112,8 +131,23 @@ export default function OrderPage() {
         y += 5;
       };
 
-      const logo = await loadImageAsPng('/icon.svg');
-      doc.addImage(logo, 'PNG', 32, y - 5, 16, 16);
+      let logo = null;
+      try {
+        logo = await loadImageAsPng('/icon.svg');
+      } catch (error) {
+        console.warn('No se pudo cargar el logo del ticket.', error);
+      }
+      if (logo) {
+        doc.addImage(logo, 'PNG', 32, y - 5, 16, 16);
+      } else {
+        doc.setDrawColor(184, 146, 74);
+        doc.setTextColor(184, 146, 74);
+        doc.circle(40, y + 3, 7, 'S');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.text('GJ', 40, y + 4, { align: 'center' });
+        doc.setTextColor(0, 0, 0);
+      }
       y += 14;
       center('GJ JOLI', 15, 'bold');
       center('COMPROBANTE DE COMPRA', 8);
@@ -125,10 +159,9 @@ export default function OrderPage() {
       text(`Cliente: ${o.customer_name}`, 8.5);
       y += 2;
 
-      for (const item of o.items) {
-        if (item.image) {
-          const photo = await loadImageAsPng(item.image);
-          doc.addImage(photo, 'PNG', 8, y, 16, 16);
+      for (const [index, item] of o.items.entries()) {
+        if (photos[index]) {
+          doc.addImage(photos[index], 'PNG', 8, y, 16, 16);
         } else {
           doc.setDrawColor(220, 207, 202);
           doc.rect(8, y, 16, 16);
@@ -193,7 +226,9 @@ export default function OrderPage() {
       doc.internal.pageSize.setHeight(y + 8);
 
       doc.save(`comprobante-${o.ref}.pdf`);
+      if (missingPhotos) setDownloadMsg('Ticket descargado; algunas fotos no estaban disponibles.');
     } catch (err) {
+      console.error('No se pudo generar el PDF del ticket:', err);
       setDownloadMsg('No pudimos generar el PDF. Intenta de nuevo.');
     } finally {
       setDownloading(false);
