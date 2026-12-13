@@ -68,6 +68,8 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-llave-anon
 NEXT_PUBLIC_BRANCH_SLUG=matriz
 ```
 
+`NEXT_PUBLIC_BRANCH_SLUG` es opcional cuando solo hay una sucursal activa. Si hay varias, configúralo con el slug de la sucursal que corresponde a esta tienda.
+
 ```bash
 npm install
 npm run dev
@@ -167,7 +169,7 @@ el contenido remoto o clona el repositorio y copia allí tus archivos.
 
 1. Vercel → **Add New → Project** → importa el repositorio.
 2. Framework: Next.js (se detecta solo).
-3. En **Environment Variables** agrega las tres variables de `.env.local` (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_BRANCH_SLUG`) para Production, Preview y Development.
+3. En **Environment Variables** agrega `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` para Production, Preview y Development. `NEXT_PUBLIC_BRANCH_SLUG` solo es necesario cuando hay varias sucursales activas.
 4. Presiona **Deploy**.
 5. **Quita la protección de acceso** para que el enlace abra sin login de Vercel:
    **Project → Settings → Deployment Protection → Vercel Authentication → Disabled** (aplica a *All Deployments*) y guarda.

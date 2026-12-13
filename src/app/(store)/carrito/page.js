@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { sb, BRANCH_SLUG } from '@/lib/supabase';
+import { sb, getBranch } from '@/lib/supabase';
 import { useCart } from '@/lib/cart';
 import { money, DAYS, hhmm, isoLocal } from '@/lib/format';
 
@@ -24,16 +24,27 @@ export default function Checkout() {
 
   useEffect(() => {
     (async () => {
-      const { data: b } = await sb().from('branches').select('id').eq('slug', BRANCH_SLUG).maybeSingle();
-      if (!b) return;
-      setBranch(b);
-      const [z, r] = await Promise.all([
-        sb().from('zones').select('*, zone_slots(*)').eq('branch_id', b.id).order('name'),
-        sb().from('shipping_regions').select('*').eq('branch_id', b.id).order('name'),
-      ]);
-      setZones((z.data || []).filter((x) => x.zone_slots?.length));
-      setRegions(r.data || []);
-      try { const saved = JSON.parse(localStorage.getItem('gj_customer') || '{}'); setF((s) => ({ ...s, name: saved.name || '', phone: saved.phone || '' })); } catch {}
+      try {
+        const client = sb();
+        const b = await getBranch(client);
+        if (!b) {
+          setErr('No encontramos una sucursal activa para completar tu pedido.');
+          return;
+        }
+        setBranch(b);
+        const [z, r] = await Promise.all([
+          client.from('zones').select('*, zone_slots(*)').eq('branch_id', b.id).order('name'),
+          client.from('shipping_regions').select('*').eq('branch_id', b.id).order('name'),
+        ]);
+        if (z.error) throw z.error;
+        if (r.error) throw r.error;
+        setZones((z.data || []).filter((x) => x.zone_slots?.length));
+        setRegions(r.data || []);
+        try { const saved = JSON.parse(localStorage.getItem('gj_customer') || '{}'); setF((s) => ({ ...s, name: saved.name || '', phone: saved.phone || '' })); } catch {}
+      } catch (error) {
+        console.error('No se pudieron cargar las opciones de la tienda:', error);
+        setErr('No pudimos cargar las opciones de entrega. Recarga la página e intenta de nuevo.');
+      }
     })();
   }, []);
 
